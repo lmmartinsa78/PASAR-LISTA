@@ -269,16 +269,19 @@ function getAlumnoHistory(n) {
   });
   return hist.slice(0, 5);
 }
+let selIdx = -1;
+
 function renderList() {
   if (!code) return;
   const m = cur(), all = alS(), q = norm(filterQ.trim());
   let al = q ? all.filter(a => norm(a.nombre).includes(q)) : all;
   if (onlyWarn) al = al.filter(a => { const S = stats(a.k); return S.af || S.ax || S.an; });
+  if (selIdx >= al.length) selIdx = al.length - 1;
 
   if (!al.length) {
     $('#list').innerHTML = '<li style="display:block;text-align:center;color:var(--mute);padding:20px">' + (onlyWarn ? 'Ningún alumno con avisos acumulados.' : 'No hay coincidencias.') + '</li>';
   } else {
-    $('#list').innerHTML = al.map(a => {
+    $('#list').innerHTML = al.map((a, idx) => {
       const v = (m[mode] || {})[a.k] || '', abs = ['F','FJ'].includes((m.asis || {})[a.k]);
       const bs = BTN[mode].map(p => {
         const on = mode === 'act' ? (p[0] === 'M' ? v === 'M' : v.startsWith(p[0])) : v === p[0];
@@ -289,7 +292,8 @@ function renderList() {
       if (S.f) parts.push('<span class="' + (S.af ? 'al' : '') + '">' + S.f + ' falta' + (S.f > 1 ? 's' : '') + ' trim. (' + Math.round(S.pf * 100) + '%)</span>');
       if (S.x) parts.push('<span class="' + (S.ax ? 'al' : '') + '">' + S.x + ' ✗ (14d)</span>');
       if (S.ng) parts.push('<span class="' + (S.an ? 'al' : '') + '">' + S.ng + ' − (14d)</span>');
-      return '<li class="' + (abs ? 'abs' : '') + '"><span class="n">' + a.pos + '</span><span class="nm" data-a="' + esc(a.k) + '">' + esc(a.nombre) + (ob ? '<span class="nt">nota</span>' : '') + (abs && mode !== 'asis' ? '<small>Ha faltado</small>' : '') + (parts.length ? '<span class="sx">' + parts.join(' · ') + '</span>' : '') + '</span><span class="bt">' + bs + '</span></li>';
+      const selStyle = idx === selIdx ? ' style="outline:2px solid var(--blue);outline-offset:-2px;background:var(--soft)"' : '';
+      return '<li data-idx="' + idx + '" class="' + (abs ? 'abs' : '') + '"' + selStyle + '><span class="n">' + a.pos + '</span><span class="nm" data-a="' + esc(a.k) + '">' + esc(a.nombre) + (ob ? '<span class="nt">nota</span>' : '') + (abs && mode !== 'asis' ? '<small>Ha faltado</small>' : '') + (parts.length ? '<span class="sx">' + parts.join(' · ') + '</span>' : '') + '</span><span class="bt">' + bs + '</span></li>';
     }).join('');
   }
   const vals = Object.values(m[mode] || {}).filter(Boolean);
@@ -299,23 +303,46 @@ function renderList() {
     act: vals.length + ' anotaciones'
   }[mode];
   $('#ley').innerHTML = {
-    asis: '<b>F</b> falta sin justificar · <b>FJ</b> falta justificada · <b>R</b> retraso. Toca un nombre para ver su historial.',
-    tar: '<b>✓</b> hecha · <b>½</b> a medias · <b>✗</b> no hecha.',
-    act: '<b>+</b> positivo · <b>−</b> negativo · <b>M</b> sin material. Toca un nombre para historial y nota.'
+    asis: '<b>F</b> falta · <b>FJ</b> justificada · <b>R</b> retraso. (Teclado PC: ↑↓ mover, 1-2-3 marcar, N nota).',
+    tar: '<b>✓</b> hecha · <b>½</b> a medias · <b>✗</b> no hecha. (Teclado PC: ↑↓ mover, 1-2-3 marcar, N nota).',
+    act: '<b>+</b> positivo · <b>−</b> negativo · <b>M</b> sin material. (Teclado PC: ↑↓ mover, 1-2-3 marcar, N nota).'
   }[mode];
   $('#bulk').hidden = mode !== 'tar'; $('#bulk').textContent = 'Todos ✓ (salvo ausentes)';
 }
 
 const render = () => { renderTop(); renderList(); };
-function choose(c) { code = c; filterQ = ''; $('#q').value = ''; localStorage.setItem('pl_cur_fb', c); si = todayIdx(); render(); }
+function choose(c) { code = c; filterQ = ''; selIdx = -1; $('#q').value = ''; localStorage.setItem('pl_cur_fb', c); si = todayIdx(); render(); }
 
-$('#q').oninput = e => { filterQ = e.target.value; renderList(); };
+$('#q').oninput = e => { filterQ = e.target.value; selIdx = 0; renderList(); };
 $('#grp').onclick = e => { const b = e.target.closest('button'); if (b) choose(b.dataset.g); };
 $('#prev').onclick = () => { if (si > 0) { si--; render(); } };
 $('#next').onclick = () => { if (si + 1 < G[code].sesiones.length) { si++; render(); } };
 $('#tabs').onclick = e => { const b = e.target.closest('button'); if (b) { mode = b.dataset.m; render(); } };
 
+document.addEventListener('keydown', e => {
+  if (!$('#mod').hidden || !$('#pinScreen').hidden) return;
+  if (['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
+  const rows = [...document.querySelectorAll('#list li[data-idx]')];
+  if (!rows.length) return;
+  if (e.key === 'ArrowDown') {
+    e.preventDefault(); selIdx = (selIdx + 1) % rows.length; renderList();
+    rows[selIdx]?.scrollIntoView({ block: 'nearest' });
+  } else if (e.key === 'ArrowUp') {
+    e.preventDefault(); selIdx = (selIdx <= 0 ? rows.length - 1 : selIdx - 1); renderList();
+    rows[selIdx]?.scrollIntoView({ block: 'nearest' });
+  } else if (['1', '2', '3'].includes(e.key) && selIdx >= 0 && rows[selIdx]) {
+    e.preventDefault();
+    const btns = rows[selIdx].querySelectorAll('.bt button');
+    btns[Number(e.key) - 1]?.click();
+  } else if (e.key.toLowerCase() === 'n' && selIdx >= 0 && rows[selIdx]) {
+    e.preventDefault();
+    rows[selIdx].querySelector('.nm')?.click();
+  }
+});
+
 $('#list').onclick = e => {
+  const row = e.target.closest('li[data-idx]');
+  if (row) selIdx = Number(row.dataset.idx);
   const b = e.target.closest('button');
   if (b) {
     const n = b.dataset.n, v = b.dataset.v, k = key(), s = G[code].sesiones[si]; pushUndo(k);
@@ -349,20 +376,36 @@ $('#bulk').onclick = () => {
   marks[k] = m; renderList(); saveMarkDoc(k);
 };
 
-$('#summary').onclick = () => {
-  if (!code) return;
-  const g = G[code], trim = g.sesiones[si].trim, sesTrim = new Set(g.sesiones.filter(q => q.trim === trim).map(q => q.fecha));
+function buildSummaryHTML(trimSel) {
+  const g = G[code];
+  const sesSet = new Set(g.sesiones.filter(q => trimSel === 'ALL' || String(q.trim) === String(trimSel)).map(q => q.fecha));
   const rows = alS().map(a => {
     let f=0, fj=0, r=0, x=0, pos=0, neg=0, mat=0;
     Object.values(marks).forEach(m => {
-      if (m.grupo !== code || !sesTrim.has(m.fecha)) return;
+      if (m.grupo !== code || !sesSet.has(m.fecha)) return;
       const as = (m.asis||{})[a.k]; if (as==='F') f++; else if (as==='FJ') fj++; else if (as==='R') r++;
       if ((m.tar||{})[a.k]==='✗') x++;
       const ac = (m.act||{})[a.k]||''; if (ac==='+') pos++; else if (ac==='++') pos+=2; else if (ac==='−'||ac==='-') neg++; else if (ac==='−−'||ac==='--') neg+=2; else if (ac==='M') mat++;
     });
     return '<tr><td>'+esc(a.nombre)+'</td><td>'+(f||'-')+'</td><td>'+(fj||'-')+'</td><td>'+(r||'-')+'</td><td>'+(x||'-')+'</td><td>'+(pos||'-')+'</td><td>'+(neg||'-')+'</td><td>'+(mat||'-')+'</td></tr>';
   }).join('');
-  modal('Resumen · ' + g.nombre, 'Trimestre ' + trim + '.º', '<table class="tbl"><thead><tr><th>Alumno</th><th>F</th><th>FJ</th><th>R</th><th>✗</th><th>+</th><th>−</th><th>M</th></tr></thead><tbody>' + rows + '</tbody></table>', [{ t:'Cerrar', cls:'pri' }]);
+  const pills = ['1', '2', '3', 'ALL'].map(t => {
+    const lbl = t === 'ALL' ? 'Todo el curso' : t + '.º Trim.';
+    const active = String(trimSel) === t ? 'background:var(--blue);color:#fff;border-color:var(--blue)' : '';
+    return '<button type="button" data-tr="' + t + '" style="border:1.5px solid var(--line);border-radius:8px;padding:4px 10px;font-size:13px;font-weight:700;' + active + '">' + lbl + '</button>';
+  }).join(' ');
+  return '<div id="sumTabs" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">' + pills + '</div>' +
+         '<table class="tbl"><thead><tr><th>Alumno</th><th>F</th><th>FJ</th><th>R</th><th>✗</th><th>+</th><th>−</th><th>M</th></tr></thead><tbody>' + rows + '</tbody></table>';
+}
+
+$('#summary').onclick = () => {
+  if (!code) return;
+  const g = G[code], curTrim = g.sesiones[si].trim;
+  modal('Resumen · ' + g.nombre, 'Selecciona el periodo a consultar:', buildSummaryHTML(curTrim), [{ t:'Cerrar', cls:'pri' }]);
+  $('#mb').onclick = e => {
+    const b = e.target.closest('button[data-tr]');
+    if (b) $('#mb').innerHTML = buildSummaryHTML(b.dataset.tr);
+  };
 };
 
 $('#backupBtn').onclick = () => {
@@ -427,3 +470,4 @@ $('#btnPaste').onclick = () => modal('Pegar texto .json', 'Pega aquí el conteni
 </script>
 </body>
 </html>
+
