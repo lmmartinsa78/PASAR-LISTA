@@ -295,7 +295,6 @@ $('#list').onclick = e => {
     ]);
   }
 };
-
 $('#bulk').onclick = () => {
   const k = key(), s = G[code].sesiones[si]; pushUndo(k);
   const m = JSON.parse(JSON.stringify(marks[k] || { grupo:code, fecha:s.fecha, sesion:s.n, asis:{}, tar:{}, act:{} }));
@@ -383,8 +382,12 @@ db.collection('grupos').get().then(q => {
     const saved = localStorage.getItem('pl_cur_fb');
     choose(G[saved] ? saved : Object.keys(G)[0]);
   } else {
-    $('#slab').innerHTML = 'Sin grupos en FirebaseSube tus .json abajo';
-$('#ley').textContent = 'Conecta tus grupos subiendo los archivos .json desde el ordenador una sola vez.';
-st('Conectado (sin grupos)', '');
-}
+    $('#slab').innerHTML = '<b>Sin grupos en Firebase</b><span>Sube tus .json abajo</span>';
+    $('#ley').textContent = 'Conecta tus grupos subiendo los archivos .json desde el ordenador una sola vez.';
+    st('Conectado (sin grupos)', '');
+  }
 }).catch(e => { st('Error de conexión con Firebase', 'err'); });
+</script>
+</body>
+</html>
+
