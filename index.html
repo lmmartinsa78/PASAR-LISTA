@@ -4,7 +4,6 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#1d4ed8">
-<meta name="apple-mobile-web-app-capable" content="yes">
 <title>Pasar lista</title>
 <style>
 :root{color-scheme:light dark;--bg:#fbfaf6;--paper:#fff;--ink:#1b1f27;--mute:#5d6573;--line:#dfe3ea;--blue:#1d4ed8;--red:#c81e1e;--amb:#a15c00;--grn:#11713a;--soft:#eef2fb}
@@ -68,7 +67,7 @@ li.abs .nm{color:var(--red)}
 .tbl{width:100%;border-collapse:collapse;font-size:13px}
 .tbl th,.tbl td{padding:6px;border-bottom:1px solid var(--line);text-align:center}
 .tbl th:first-child,.tbl td:first-child{text-align:left;font-weight:700}
-.foot{position:fixed;left:0;right:0;bottom:0;background:var(--paper);border-top:1px solid var(--line);padding:10px 14px calc(10px + env(safe-area-inset-bottom));font-size:14px;color:var(--mute);display:flex;justify-content:space-between;align-items:center}
+.foot{position:fixed;left:0;right:0;bottom:0;background:var(--paper);border-top:1px solid var(--line);padding:10px 14px;font-size:14px;color:var(--mute);display:flex;justify-content:space-between;align-items:center}
 .dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--grn);margin-right:6px}
 .dot.busy{background:var(--amb)}.dot.err{background:var(--red)}
 </style>
@@ -140,7 +139,6 @@ const firebaseConfig = {
 firebase.initializeApp(firebaseConfig);
 const db = firebase.firestore();
 db.enablePersistence({ synchronizeTabs: true }).catch(() => {});
-
 const $ = s => document.querySelector(s);
 const esc = s => String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 const norm = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
@@ -385,7 +383,7 @@ db.collection('grupos').get().then(q => {
     const saved = localStorage.getItem('pl_cur_fb');
     choose(G[saved] ? saved : Object.keys(G)[0]);
   } else {
-$('#slab').innerHTML = 'Sin grupos en FirebaseSube tus .json abajo';
+    $('#slab').innerHTML = 'Sin grupos en FirebaseSube tus .json abajo';
 $('#ley').textContent = 'Conecta tus grupos subiendo los archivos .json desde el ordenador una sola vez.';
 st('Conectado (sin grupos)', '');
 }
