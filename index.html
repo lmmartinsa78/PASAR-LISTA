@@ -296,8 +296,7 @@ function renderList() {
   }[mode];
   $('#bulk').hidden = mode !== 'tar'; $('#bulk').textContent = 'Todos ✓ (salvo ausentes)';
   const pend = Object.values(marks).filter(x => x.grupo === code && !x.volcado).length;
-  $('#dl').textContent = pend ? 'Guardar marcas (' + pend + ')' : 'Guardar marcas';
-}
+  }
 
 const render = () => { renderTop(); renderList(); };
 function choose(c) { code = c; filterQ = ''; $('#q').value = ''; localStorage.setItem('pl_cur_fb', c); si = todayIdx(); render(); }
