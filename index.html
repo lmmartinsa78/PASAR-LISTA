@@ -468,6 +468,7 @@ $('#btnPaste').onclick = () => modal('Pegar texto .json', 'Pega aquí el conteni
     st('Modo sin conexión', 'busy');
   }
 })();
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>
 </body>
 </html>
