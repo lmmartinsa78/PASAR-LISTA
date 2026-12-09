@@ -4,6 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#1d4ed8">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://w3.org' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%231d4ed8'/><path d='M28 52l15 15 30-32' stroke='white' stroke-width='10' fill='none' stroke-linecap='round' stroke-linejoin='round'/></svg>">
+<link rel="apple-touch-icon" href="data:image/svg+xml,<svg xmlns='http://w3.org' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%231d4ed8'/><path d='M28 52l15 15 30-32' stroke='white' stroke-width='10' fill='none' stroke-linecap='round' stroke-linejoin='round'/></svg>">
 <title>Pasar lista</title>
 <style>
 :root{color-scheme:light dark;--bg:#fbfaf6;--paper:#fff;--ink:#1b1f27;--mute:#5d6573;--line:#dfe3ea;--blue:#1d4ed8;--red:#c81e1e;--amb:#a15c00;--grn:#11713a;--soft:#eef2fb}
@@ -22,9 +26,10 @@ button{cursor:pointer}
 .grp{display:flex;gap:8px;flex-wrap:wrap}
 .grp button{border:1.5px solid var(--line);background:var(--paper);border-radius:20px;padding:7px 14px;min-height:40px;font-weight:700}
 .grp button[aria-pressed=true]{background:var(--blue);border-color:var(--blue);color:#fff}
-.tools{display:flex;gap:6px}
+.tools{display:flex;gap:6px;flex-wrap:wrap}
 .icon-btn{border:1.5px solid var(--line);background:var(--paper);border-radius:10px;min-height:40px;padding:0 10px;font-weight:700;font-size:14px}
 .icon-btn:disabled{opacity:.4}
+.icon-btn[aria-pressed=true]{background:var(--red);border-color:var(--red);color:#fff}
 .ses{margin-top:8px;display:grid;grid-template-columns:44px 1fr 44px;gap:6px;align-items:center}
 .ses>button{height:44px;border:1.5px solid var(--line);background:var(--paper);border-radius:10px;font-size:20px}
 .ses .lab{text-align:center}
@@ -59,15 +64,17 @@ li.abs .nm{color:var(--red)}
 .mod{position:fixed;inset:0;z-index:20;background:#0007;display:grid;place-items:center;padding:16px}
 .mod[hidden]{display:none}
 .box{background:var(--paper);border-radius:14px;padding:16px;width:min(560px,100%);max-height:85vh;overflow-y:auto}
-.box textarea{width:100%;min-height:120px;padding:10px;border:1.5px solid var(--line);border-radius:10px;background:var(--bg)}
+.box textarea{width:100%;min-height:100px;padding:10px;border:1.5px solid var(--line);border-radius:10px;background:var(--bg)}
 .box .acts{display:flex;gap:8px;justify-content:flex-end;margin-top:12px}
 .box .acts button{min-height:40px;padding:0 14px;border-radius:10px;border:1.5px solid var(--line);background:var(--bg);font-weight:700}
 .box .acts .pri{background:var(--blue);border-color:var(--blue);color:#fff}
+.hist-box{background:var(--soft);border-radius:10px;padding:10px;margin-bottom:10px;font-size:13px}
+.hist-box b{display:block;margin-bottom:4px;color:var(--blue)}
 .ley{margin:10px 0 0;padding:8px 12px;background:var(--soft);border-radius:10px;font-size:13.5px}
 .tbl{width:100%;border-collapse:collapse;font-size:13px}
 .tbl th,.tbl td{padding:6px;border-bottom:1px solid var(--line);text-align:center}
 .tbl th:first-child,.tbl td:first-child{text-align:left;font-weight:700}
-.foot{position:fixed;left:0;right:0;bottom:0;background:var(--paper);border-top:1px solid var(--line);padding:10px 14px;font-size:14px;color:var(--mute);display:flex;justify-content:space-between;align-items:center}
+.foot{position:fixed;left:0;right:0;bottom:0;background:var(--paper);border-top:1px solid var(--line);padding:10px 14px calc(10px + env(safe-area-inset-bottom));font-size:14px;color:var(--mute);display:flex;justify-content:space-between;align-items:center}
 .dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--grn);margin-right:6px}
 .dot.busy{background:var(--amb)}.dot.err{background:var(--red)}
 </style>
@@ -87,6 +94,7 @@ li.abs .nm{color:var(--red)}
     <div class="grp" id="grp"></div>
     <div class="tools">
       <button class="icon-btn" id="undo" disabled>↶ Deshacer</button>
+      <button class="icon-btn" id="warnFilter" aria-pressed="false">⚠️ Avisos</button>
       <button class="icon-btn" id="summary">📊 Resumen</button>
     </div>
   </div>
@@ -122,14 +130,14 @@ li.abs .nm{color:var(--red)}
 </main>
 <footer class="foot">
   <span><span class="dot" id="dot"></span><span id="st">Conectando...</span></span>
+  <button id="backupBtn" style="border:1.5px solid var(--line);background:var(--bg);border-radius:10px;min-height:36px;padding:0 10px;font-weight:700;font-size:13px">💾 Copia</button>
 </footer>
 <script>
 const PIN_AULA = "1111";
 const PROJECT_ID = "cuaderno-de-notas-y-faltas";
 const API_KEY = "AIzaSyAXtA1UU-0v8rnxpgyf_DkZh2fyj3bVLMM";
-const HOST_FS = "fire" + "store.google" + "apis.com";
-const PATH_FS = "/v1/projects/" + PROJECT_ID + "/databases/(default)/documents";
-const BASE_URL = "https://" + HOST_FS + PATH_FS;
+const HOST_FS = "googleapis.com";
+const BASE_URL = "https://" + HOST_FS + "/v1/projects/" + PROJECT_ID + "/databases/(default)/documents";
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
@@ -145,12 +153,8 @@ if (!PIN_AULA || localStorage.getItem('pl_auth') === PIN_AULA) {
   $('#pinScreen').hidden = true;
 } else {
   $('#pinBtn').onclick = () => {
-    if ($('#pinInput').value.trim() === PIN_AULA) {
-      localStorage.setItem('pl_auth', PIN_AULA);
-      $('#pinScreen').hidden = true;
-    } else {
-      $('#pinErr').hidden = false;
-    }
+    if ($('#pinInput').value.trim() === PIN_AULA) { localStorage.setItem('pl_auth', PIN_AULA); $('#pinScreen').hidden = true; }
+    else { $('#pinErr').hidden = false; }
   };
   $('#pinInput').onkeydown = e => { if (e.key === 'Enter') $('#pinBtn').click(); };
 }
@@ -161,11 +165,7 @@ function toFS(v) {
   if (typeof v === 'number') return Number.isInteger(v) ? { integerValue: String(v) } : { doubleValue: v };
   if (typeof v === 'string') return { stringValue: v };
   if (Array.isArray(v)) return { arrayValue: { values: v.map(toFS) } };
-  if (typeof v === 'object') {
-    const fields = {};
-    for (const k of Object.keys(v)) fields[k] = toFS(v[k]);
-    return { mapValue: { fields } };
-  }
+  if (typeof v === 'object') { const fields = {}; for (const k of Object.keys(v)) fields[k] = toFS(v[k]); return { mapValue: { fields } }; }
   return { stringValue: String(v) };
 }
 function fromFS(f) {
@@ -176,36 +176,22 @@ function fromFS(f) {
   if ('booleanValue' in f) return f.booleanValue;
   if ('nullValue' in f) return null;
   if ('arrayValue' in f) return (f.arrayValue.values || []).map(fromFS);
-  if ('mapValue' in f) {
-    const obj = {};
-    const fields = f.mapValue.fields || {};
-    for (const k of Object.keys(fields)) obj[k] = fromFS(fields[k]);
-    return obj;
-  }
+  if ('mapValue' in f) { const obj = {}; const fields = f.mapValue.fields || {}; for (const k of Object.keys(fields)) obj[k] = fromFS(fields[k]); return obj; }
   return null;
 }
-
 async function fsGetAll(col) {
   const r = await fetch(BASE_URL + "/" + col + "?pageSize=300&key=" + API_KEY);
   if (!r.ok) throw new Error("HTTP " + r.status);
-  const data = await r.json();
-  const out = {};
-  (data.documents || []).forEach(doc => {
-    const id = doc.name.split('/').pop();
-    out[id] = fromFS({ mapValue: { fields: doc.fields || {} } });
-  });
+  const data = await r.json(); const out = {};
+  (data.documents || []).forEach(doc => { out[doc.name.split('/').pop()] = fromFS({ mapValue: { fields: doc.fields || {} } }); });
   return out;
 }
-
 async function fsSet(col, id, obj) {
   const r = await fetch(BASE_URL + "/" + col + "/" + encodeURIComponent(id) + "?key=" + API_KEY, {
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ fields: toFS(obj).mapValue.fields })
+    method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fields: toFS(obj).mapValue.fields })
   });
   if (!r.ok) throw new Error("HTTP " + r.status);
 }
-
 function parseGroup(raw) {
   return {
     codigo: raw.codigo, nombre: raw.nombre || raw.codigo,
@@ -214,7 +200,7 @@ function parseGroup(raw) {
     avisos: raw.avisos || { abs: 0.2, tar: 3, neg: 3 }, po: raw.po || { pos: 0.5, neg: -1, mat: -0.5 }
   };
 }
-let G = {}, code = null, si = 0, mode = 'asis', marks = {}, undoStack = [], filterQ = '';
+let G = {}, code = null, si = 0, mode = 'asis', marks = {}, undoStack = [], filterQ = '', onlyWarn = false;
 try { G = JSON.parse(localStorage.getItem('pl_g_cache') || '{}'); marks = JSON.parse(localStorage.getItem('pl_m_cache') || '{}'); } catch(e){}
 const saveCache = () => { try { localStorage.setItem('pl_g_cache', JSON.stringify(G)); localStorage.setItem('pl_m_cache', JSON.stringify(marks)); } catch(e){} };
 
@@ -225,8 +211,7 @@ const pushUndo = k => { undoStack.push({ k, prev: marks[k] ? JSON.parse(JSON.str
 const dnum = s => { const p = s.split('-').map(Number); return Date.UTC(p[0], p[1] - 1, p[2]) / 864e5; };
 
 async function saveMarkDoc(k) {
-  saveCache();
-  st('Sincronizando...', 'busy');
+  saveCache(); st('Sincronizando...', 'busy');
   try {
     await fsSet('marcas', k, marks[k] || { grupo: code, fecha: G[code].sesiones[si].fecha, sesion: G[code].sesiones[si].n, asis:{}, tar:{}, act:{} });
     st('Sincronizado en la nube', '');
@@ -237,8 +222,13 @@ $('#undo').onclick = () => {
   if (!undoStack.length) return;
   const u = undoStack.pop();
   if (u.prev) marks[u.k] = u.prev; else delete marks[u.k];
-  $('#undo').disabled = !undoStack.length;
-  renderList(); saveMarkDoc(u.k);
+  $('#undo').disabled = !undoStack.length; renderList(); saveMarkDoc(u.k);
+};
+
+$('#warnFilter').onclick = () => {
+  onlyWarn = !onlyWarn;
+  $('#warnFilter').setAttribute('aria-pressed', onlyWarn);
+  renderList();
 };
 
 function renderTop() {
@@ -266,23 +256,42 @@ function stats(n) {
   const ses = g.sesiones.filter(q => q.trim === t && q.fecha <= s.fecha).length || 1;
   return { f, pf: f / ses, x, ng, af: f / ses >= av.abs, ax: x >= av.tar, an: ng >= av.neg };
 }
+
+function getAlumnoHistory(n) {
+  const hist = [];
+  Object.values(marks).filter(m => m.grupo === code).sort((a,b) => b.fecha.localeCompare(a.fecha)).forEach(m => {
+    const ev = [];
+    if ((m.asis||{})[n]) ev.push('Asistencia: ' + m.asis[n]);
+    if ((m.tar||{})[n] && m.tar[n] !== '✓') ev.push('Tarea: ' + m.tar[n]);
+    if ((m.act||{})[n]) ev.push('Actitud: ' + m.act[n]);
+    if ((m.obs||{})[n]) ev.push('Nota: «' + m.obs[n] + '»');
+    if (ev.length) hist.push(fdate(m.fecha) + ' → ' + ev.join(' · '));
+  });
+  return hist.slice(0, 5);
+}
 function renderList() {
   if (!code) return;
   const m = cur(), all = alS(), q = norm(filterQ.trim());
-  const al = q ? all.filter(a => norm(a.nombre).includes(q)) : all;
-  $('#list').innerHTML = al.map(a => {
-    const v = (m[mode] || {})[a.k] || '', abs = ['F','FJ'].includes((m.asis || {})[a.k]);
-    const bs = BTN[mode].map(p => {
-      const on = mode === 'act' ? (p[0] === 'M' ? v === 'M' : v.startsWith(p[0])) : v === p[0];
-      const lbl = (mode === 'act' && on && v.length === 2 && p[0] !== 'M') ? p[0]+p[0] : p[0];
-      return '<button class="' + p[1] + (on ? ' on' : '') + '" data-n="' + esc(a.k) + '" data-v="' + p[0] + '">' + lbl + '</button>';
+  let al = q ? all.filter(a => norm(a.nombre).includes(q)) : all;
+  if (onlyWarn) al = al.filter(a => { const S = stats(a.k); return S.af || S.ax || S.an; });
+
+  if (!al.length) {
+    $('#list').innerHTML = '<li style="display:block;text-align:center;color:var(--mute);padding:20px">' + (onlyWarn ? 'Ningún alumno con avisos acumulados.' : 'No hay coincidencias.') + '</li>';
+  } else {
+    $('#list').innerHTML = al.map(a => {
+      const v = (m[mode] || {})[a.k] || '', abs = ['F','FJ'].includes((m.asis || {})[a.k]);
+      const bs = BTN[mode].map(p => {
+        const on = mode === 'act' ? (p[0] === 'M' ? v === 'M' : v.startsWith(p[0])) : v === p[0];
+        const lbl = (mode === 'act' && on && v.length === 2 && p[0] !== 'M') ? p[0]+p[0] : p[0];
+        return '<button class="' + p[1] + (on ? ' on' : '') + '" data-n="' + esc(a.k) + '" data-v="' + p[0] + '">' + lbl + '</button>';
+      }).join('');
+      const S = stats(a.k), ob = (m.obs || {})[a.k], parts = [];
+      if (S.f) parts.push('<span class="' + (S.af ? 'al' : '') + '">' + S.f + ' falta' + (S.f > 1 ? 's' : '') + ' trim. (' + Math.round(S.pf * 100) + '%)</span>');
+      if (S.x) parts.push('<span class="' + (S.ax ? 'al' : '') + '">' + S.x + ' ✗ (14d)</span>');
+      if (S.ng) parts.push('<span class="' + (S.an ? 'al' : '') + '">' + S.ng + ' − (14d)</span>');
+      return '<li class="' + (abs ? 'abs' : '') + '"><span class="n">' + a.pos + '</span><span class="nm" data-a="' + esc(a.k) + '">' + esc(a.nombre) + (ob ? '<span class="nt">nota</span>' : '') + (abs && mode !== 'asis' ? '<small>Ha faltado</small>' : '') + (parts.length ? '<span class="sx">' + parts.join(' · ') + '</span>' : '') + '</span><span class="bt">' + bs + '</span></li>';
     }).join('');
-    const S = stats(a.k), ob = (m.obs || {})[a.k], parts = [];
-    if (S.f) parts.push('<span class="' + (S.af ? 'al' : '') + '">' + S.f + ' falta' + (S.f > 1 ? 's' : '') + ' trim. (' + Math.round(S.pf * 100) + '%)</span>');
-    if (S.x) parts.push('<span class="' + (S.ax ? 'al' : '') + '">' + S.x + ' ✗ (14d)</span>');
-    if (S.ng) parts.push('<span class="' + (S.an ? 'al' : '') + '">' + S.ng + ' − (14d)</span>');
-    return '<li class="' + (abs ? 'abs' : '') + '"><span class="n">' + a.pos + '</span><span class="nm" data-a="' + esc(a.k) + '">' + esc(a.nombre) + (ob ? '<span class="nt">nota</span>' : '') + (abs && mode !== 'asis' ? '<small>Ha faltado</small>' : '') + (parts.length ? '<span class="sx">' + parts.join(' · ') + '</span>' : '') + '</span><span class="bt">' + bs + '</span></li>';
-  }).join('');
+  }
   const vals = Object.values(m[mode] || {}).filter(Boolean);
   $('#cnt').textContent = {
     asis: vals.filter(v => v==='F'||v==='FJ').length + ' faltas · ' + vals.filter(v => v==='R').length + ' retrasos',
@@ -290,12 +299,12 @@ function renderList() {
     act: vals.length + ' anotaciones'
   }[mode];
   $('#ley').innerHTML = {
-    asis: '<b>F</b> falta sin justificar · <b>FJ</b> falta justificada · <b>R</b> retraso.',
+    asis: '<b>F</b> falta sin justificar · <b>FJ</b> falta justificada · <b>R</b> retraso. Toca un nombre para ver su historial.',
     tar: '<b>✓</b> hecha · <b>½</b> a medias · <b>✗</b> no hecha.',
-    act: '<b>+</b> positivo · <b>−</b> negativo · <b>M</b> sin material. Toca un nombre para nota.'
+    act: '<b>+</b> positivo · <b>−</b> negativo · <b>M</b> sin material. Toca un nombre para historial y nota.'
   }[mode];
   $('#bulk').hidden = mode !== 'tar'; $('#bulk').textContent = 'Todos ✓ (salvo ausentes)';
-  }
+}
 
 const render = () => { renderTop(); renderList(); };
 function choose(c) { code = c; filterQ = ''; $('#q').value = ''; localStorage.setItem('pl_cur_fb', c); si = todayIdx(); render(); }
@@ -314,19 +323,21 @@ $('#list').onclick = e => {
     m[mode] = m[mode] || {}; const old = m[mode][n] || '';
     let nv = (mode === 'act') ? (v === 'M' ? (old === 'M' ? '' : 'M') : (old.startsWith(v) ? (old.length >= 2 ? '' : v+v) : v)) : (old === v ? '' : v);
     if (nv) m[mode][n] = nv; else delete m[mode][n];
-    m.volcado = false; marks[k] = m; renderList(); saveMarkDoc(k); return;
+    marks[k] = m; renderList(); saveMarkDoc(k); return;
   }
   const nm = e.target.closest('.nm');
   if (nm) {
     const n = nm.dataset.a, s = G[code].sesiones[si], old = (cur().obs || {})[n] || '';
-    modal(n, 'Nota del ' + fdate(s.fecha), '<textarea id="nta">' + esc(old) + '</textarea>', [
+    const hist = getAlumnoHistory(n);
+    const histHTML = hist.length ? '<div class="hist-box"><b>Últimas incidencias:</b>' + hist.map(h => esc(h)).join('<br>') + '</div>' : '';
+    modal(n, 'Nota del ' + fdate(s.fecha), histHTML + '<textarea id="nta" placeholder="Escribe aquí una observación...">' + esc(old) + '</textarea>', [
       { t:'Cancelar' },
       { t:'Guardar', cls:'pri', fn:() => {
         const k = key(); pushUndo(k);
         const m = JSON.parse(JSON.stringify(marks[k] || { grupo:code, fecha:s.fecha, sesion:s.n, asis:{}, tar:{}, act:{} }));
         m.obs = m.obs || {}; const txt = $('#nta').value.trim();
         if (txt) m.obs[n] = txt; else delete m.obs[n];
-        m.volcado = false; marks[k] = m; renderList(); saveMarkDoc(k);
+        marks[k] = m; renderList(); saveMarkDoc(k);
       }}
     ]);
   }
@@ -335,7 +346,7 @@ $('#bulk').onclick = () => {
   const k = key(), s = G[code].sesiones[si]; pushUndo(k);
   const m = JSON.parse(JSON.stringify(marks[k] || { grupo:code, fecha:s.fecha, sesion:s.n, asis:{}, tar:{}, act:{} }));
   m.tar = m.tar || {}; G[code].alumnos.forEach(a => { if (!['F','FJ'].includes((m.asis||{})[a.nombre]) && !m.tar[a.nombre]) m.tar[a.nombre] = '✓'; });
-  m.volcado = false; marks[k] = m; renderList(); saveMarkDoc(k);
+  marks[k] = m; renderList(); saveMarkDoc(k);
 };
 
 $('#summary').onclick = () => {
@@ -354,7 +365,10 @@ $('#summary').onclick = () => {
   modal('Resumen · ' + g.nombre, 'Trimestre ' + trim + '.º', '<table class="tbl"><thead><tr><th>Alumno</th><th>F</th><th>FJ</th><th>R</th><th>✗</th><th>+</th><th>−</th><th>M</th></tr></thead><tbody>' + rows + '</tbody></table>', [{ t:'Cerrar', cls:'pri' }]);
 };
 
-const TOK = { asis:{F:'F',FJ:'FJ',R:'R'}, tar:{'✓':'HECHA','½':'MEDIAS','✗':'NO'}, act:{'+':'P','++':'PP','−':'N','−−':'NN',M:'M'} };
+$('#backupBtn').onclick = () => {
+  const blob = new Blob([JSON.stringify({ fecha: hoy(), grupos: G, marcas: marks }, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'copia_aula_' + hoy() + '.json'; a.click();
+};
 
 function modal(t, p, body, acts) {
   $('#mt').textContent = t; $('#mp').textContent = p; $('#mb').innerHTML = body || '';
@@ -407,15 +421,9 @@ $('#btnPaste').onclick = () => modal('Pegar texto .json', 'Pega aquí el conteni
       st('Conectado (sin grupos)', '');
     }
   } catch(e) {
-    if (!Object.keys(G).length) {
-      $('#slab').innerHTML = '<b>Sin grupos</b><span>Sube tus .json abajo</span>';
-      $('#ley').textContent = 'Sube tus archivos .json desde el ordenador.';
-    }
-    st('Error de red: ' + e.message, 'err');
+    st('Modo sin conexión', 'busy');
   }
 })();
 </script>
 </body>
 </html>
-
-
