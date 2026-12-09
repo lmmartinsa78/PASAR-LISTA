@@ -295,7 +295,6 @@ function renderList() {
     act: '<b>+</b> positivo · <b>−</b> negativo · <b>M</b> sin material. Toca un nombre para nota.'
   }[mode];
   $('#bulk').hidden = mode !== 'tar'; $('#bulk').textContent = 'Todos ✓ (salvo ausentes)';
-  const pend = Object.values(marks).filter(x => x.grupo === code && !x.volcado).length;
   }
 
 const render = () => { renderTop(); renderList(); };
@@ -356,31 +355,6 @@ $('#summary').onclick = () => {
 };
 
 const TOK = { asis:{F:'F',FJ:'FJ',R:'R'}, tar:{'✓':'HECHA','½':'MEDIAS','✗':'NO'}, act:{'+':'P','++':'PP','−':'N','−−':'NN',M:'M'} };
-$('#dl').onclick = async () => {
-  if (!code) return;
-  const docs = Object.entries(marks).filter(p => p[1].grupo === code).sort((a,b) => a[1].fecha.localeCompare(b[1].fecha));
-  const L = ['grupo;nombre_grupo;fecha;sesion;apartado;alumno;marca'];
-  docs.forEach(p => {
-    const m = p[1];
-    ['asis','tar','act'].forEach(ap => Object.entries(m[ap]||{}).forEach(kv => { if (TOK[ap][kv[1]]) L.push([code, G[code].nombre, m.fecha, m.sesion, ap, kv[0], TOK[ap][kv[1]]].join(';')); }));
-    Object.entries(m.obs||{}).forEach(kv => { if (kv[1]) L.push([code, G[code].nombre, m.fecha, m.sesion, 'obs', kv[0], String(kv[1]).replace(/[\r\n]+/g,' / ').replace(/[;=]/g,',')].join(';')); });
-  });
-  if (L.length === 1) { st('No hay marcas nuevas', ''); return; }
-  const csvContent = '\ufeff' + L.join('\r\n') + '\r\n';
-  const defaultName = 'marcas_' + code + '.csv';
-  let savedDirect = false;
-  if (window.showSaveFilePicker) {
-    try {
-      const handle = await window.showSaveFilePicker({ suggestedName: defaultName, id: 'carpeta_excel_' + code, types: [{ description: 'CSV Excel', accept: { 'text/csv': ['.csv'] } }] });
-      const w = await handle.createWritable(); await w.write(csvContent); await w.close(); savedDirect = true;
-    } catch (e) { if (e.name === 'AbortError') return; }
-  }
-  if (!savedDirect) {
-    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csvContent], { type:'text/csv;charset=utf-8;' })); a.download = defaultName; a.click();
-  }
-  for (const p of docs) { if (!p[1].volcado) { p[1].volcado = true; await fsSet('marcas', p[0], p[1]); } }
-  saveCache(); renderList(); st('Marcas guardadas para Excel', '');
-};
 
 function modal(t, p, body, acts) {
   $('#mt').textContent = t; $('#mp').textContent = p; $('#mb').innerHTML = body || '';
