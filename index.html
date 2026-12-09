@@ -128,7 +128,9 @@ li.abs .nm{color:var(--red)}
 const PIN_AULA = "1111";
 const PROJECT_ID = "cuaderno-de-notas-y-faltas";
 const API_KEY = "AIzaSyAXtA1UU-0v8rnxpgyf_DkZh2fyj3bVLMM";
-const BASE_URL = "https://googleapis.com" + PROJECT_ID + "/databases/(default)/documents";
+const HOST_FS = "https://googleapis.com";
+const PATH_FS = "/v1/projects/" + PROJECT_ID + "/databases/(default)/documents";
+const BASE_URL = "https://" + HOST_FS + PATH_FS;
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
