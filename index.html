@@ -1,73 +1,44 @@
-<body>
-<div class="pin-screen" id="pinScreen">
-  <div class="pin-box">
-    <h2 style="margin:0 0 6px">Cuaderno de Aula</h2>
-    <p style="margin:0;color:var(--mute);font-size:14px">Introduce tu PIN de profesor</p>
-    <input type="password" id="pinInput" inputmode="numeric" maxlength="8" placeholder="••••">
-    <button id="pinBtn">Entrar</button>
-    <p id="pinErr" style="color:var(--red);font-size:13px;margin:8px 0 0" hidden>PIN incorrecto</p>
-  </div>
-</div>
-
-<header class="top">
-  <div class="top-bar">
-    <div class="grp" id="grp"></div>
-    <div class="tools">
-      <button class="icon-btn" id="undo" disabled>↶ Deshacer</button>
-      <button class="icon-btn" id="summary">📊 Resumen</button>
-    </div>
-  </div>
-  <div class="ses">
-    <button id="prev">‹</button>
-    <div class="lab" id="slab"><b>Conectando...</b><span></span></div>
-    <button id="next">›</button>
-  </div>
-  <div class="tabs" id="tabs">
-    <button data-m="asis" aria-pressed="true">Faltas</button>
-    <button data-m="tar" aria-pressed="false">Tareas</button>
-    <button data-m="act" aria-pressed="false">Actitud</button>
-  </div>
-</header>
-
-<main>
-  <p class="ley" id="ley"></p>
-  <div class="search-wrap"><input type="search" id="q" placeholder="Buscar alumno..."></div>
-  <div class="bulk"><span id="cnt"></span><button id="bulk" hidden></button></div>
-  <ol id="list"></ol>
-  <div class="more">
-    <button type="button" id="btnPick">📂 Subir lista desde Excel (.json)</button>
-    <button type="button" id="btnPaste">📋 Pegar texto .json</button>
-    <input type="file" id="file" accept=".json,application/json,text/plain" multiple style="display:none">
-  </div>
-  <div class="mod" id="mod" hidden>
-    <div class="box">
-      <h2 id="mt" style="margin:0 0 6px;font-size:18px"></h2>
-      <p id="mp" style="margin:0 0 10px;color:var(--mute);font-size:14px"></p>
-      <div id="mb"></div>
-      <div class="acts" id="ma"></div>
-    </div>
-  </div>
-</main>
-
-<footer class="foot">
-  <span><span class="dot" id="dot"></span><span id="st">Conectando...</span></span>
-  <button id="dl" style="border:0;background:var(--blue);color:#fff;border-radius:10px;min-height:40px;padding:0 14px;font-weight:700">Guardar marcas</button>
-</footer>
-
-<script src="https://gstatic.com"></script>
-<script src="https://gstatic.com"></script>
-
-<script>
-const PIN_AULA = "1234";
-
-const firebaseConfig = {
-  apiKey: "AIzaSyAXtA1UU-0v8rnxpgyf_DkZh2fyj3bVLMM",
-  authDomain: "cuaderno-de-notas-y-faltas.firebaseapp.com",
-  projectId: "cuaderno-de-notas-y-faltas",
-  storageBucket: "cuaderno-de-notas-y-faltas.firebasestorage.app",
-  messagingSenderId: "617567830139",
-  appId: "1:617567830139:web:bcf3f4ab4674a60b0162de"
-};
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1d4ed8">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Pasar lista</title>
+<style>
+:root{color-scheme:light dark;--bg:#fbfaf6;--paper:#fff;--ink:#1b1f27;--mute:#5d6573;--line:#dfe3ea;--blue:#1d4ed8;--red:#c81e1e;--amb:#a15c00;--grn:#11713a;--soft:#eef2fb}
+@media(prefers-color-scheme:dark){:root{--bg:#14171c;--paper:#1c2027;--ink:#e9ecf1;--mute:#9aa3b2;--line:#2d333d;--blue:#7aa2ff;--red:#ff7b7b;--amb:#ffc266;--grn:#6fdc9b;--soft:#232a36}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,sans-serif}
+button,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+.pin-screen{position:fixed;inset:0;z-index:50;background:var(--bg);display:grid;place-items:center;padding:20px}
+.pin-screen[hidden]{display:none}
+.pin-box{background:var(--paper);border:1px solid var(--line);border-radius:16px;padding:24px;width:min(360px,100%);text-align:center;box-shadow:0 10px 30px #0002}
+.pin-box input{width:100%;height:48px;text-align:center;font-size:22px;letter-spacing:6px;border:1.5px solid var(--line);border-radius:10px;background:var(--bg);margin:12px 0}
+.pin-box button{width:100%;height:46px;background:var(--blue);color:#fff;border:0;border-radius:10px;font-weight:700}
+.top{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);padding:10px 14px 8px}
+.top-bar{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.grp{display:flex;gap:8px;flex-wrap:wrap}
+.grp button{border:1.5px solid var(--line);background:var(--paper);border-radius:20px;padding:7px 14px;min-height:40px;font-weight:700}
+.grp button[aria-pressed=true]{background:var(--blue);border-color:var(--blue);color:#fff}
+.tools{display:flex;gap:6px}
+.icon-btn{border:1.5px solid var(--line);background:var(--paper);border-radius:10px;min-height:40px;padding:0 10px;font-weight:700;font-size:14px}
+.icon-btn:disabled{opacity:.4}
+.ses{margin-top:8px;display:grid;grid-template-columns:44px 1fr 44px;gap:6px;align-items:center}
+.ses>button{height:44px;border:1.5px solid var(--line);background:var(--paper);border-radius:10px;font-size:20px}
+.ses .lab{text-align:center}
+.ses .lab b{display:block;font-size:17px}
+.ses .lab span{font-size:13px;color:var(--mute)}
+.tabs{margin-top:8px;display:grid;grid-template-columns:repeat(3,1fr);background:var(--soft);border-radius:12px;padding:4px}
+.tabs button{border:0;background:none;border-radius:9px;min-height:40px;font-weight:700;color:var(--mute)}
+.tabs button[aria-pressed=true]{background:var(--paper);color:var(--ink)}
+main{padding:8px 14px 110px;max-width:760px;margin:0 auto}
+.search-wrap{margin:8px 0}
+.search-wrap input{width:100%;height:42px;padding:0 12px;border:1.5px solid var(--line);border-radius:10px;background:var(--paper)}
+.bulk{display:flex;justify-content:space-between;align-items:center;margin:8px 0;color:var(--mute);font-size:14px}
+.bulk button{border:1.5px solid var(--line);background:var(--paper);border-radius:10px;min-height:38px;padding:0 12px;font-weight:700}
 ol{list-style:none;margin:0;padding:0;background:var(--paper);border:1px solid var(--line);border-radius:14px;overflow:hidden}
 li{display:grid;grid-template-columns:28px 1fr auto;gap:8px;align-items:center;padding:8px 10px;border-top:1px solid var(--line)}
 li:first-child{border-top:0}
@@ -169,6 +140,7 @@ const firebaseConfig = {
 firebase.initializeApp(firebaseConfig);
 const db = firebase.firestore();
 db.enablePersistence({ synchronizeTabs: true }).catch(() => {});
+
 const $ = s => document.querySelector(s);
 const esc = s => String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 const norm = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
