@@ -124,21 +124,12 @@ li.abs .nm{color:var(--red)}
   <span><span class="dot" id="dot"></span><span id="st">Conectando...</span></span>
   <button id="dl" style="border:0;background:var(--blue);color:#fff;border-radius:10px;min-height:40px;padding:0 14px;font-weight:700">Guardar marcas</button>
 </footer>
-<script src="https://gstatic.com"></script>
-<script src="https://gstatic.com"></script>
 <script>
 const PIN_AULA = "1111";
-const firebaseConfig = {
-  apiKey: "AIzaSyAXtA1UU-0v8rnxpgyf_DkZh2fyj3bVLMM",
-  authDomain: "https://firebaseapp.com",
-  projectId: "cuaderno-de-notas-y-faltas",
-  storageBucket: "cuaderno-de-notas-y-faltas.firebasestorage.app",
-  messagingSenderId: "617567830139",
-  appId: "1:617567830139:web:bcf3f4ab4674a60b0162de"
-};
-firebase.initializeApp(firebaseConfig);
-const db = firebase.firestore();
-db.enablePersistence({ synchronizeTabs: true }).catch(() => {});
+const PROJECT_ID = "cuaderno-de-notas-y-faltas";
+const API_KEY = "AIzaSyAXtA1UU-0v8rnxpgyf_DkZh2fyj3bVLMM";
+const BASE_URL = "https://googleapis.com" + PROJECT_ID + "/databases/(default)/documents";
+
 const $ = s => document.querySelector(s);
 const esc = s => String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 const norm = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
@@ -147,19 +138,71 @@ const MES = ['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','
 const pad = n => String(n).padStart(2, '0');
 const hoy = () => { const d = new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
 const fdate = s => { const p = s.split('-').map(Number); const x = new Date(p[0], p[1] - 1, p[2]); return DIAS[x.getDay()] + ' ' + p[2] + ' ' + MES[p[1] - 1]; };
-
 const st = (t, k) => { $('#st').textContent = t; $('#dot').className = 'dot' + (k ? ' ' + k : ''); };
 
 if (!PIN_AULA || localStorage.getItem('pl_auth') === PIN_AULA) {
   $('#pinScreen').hidden = true;
 } else {
   $('#pinBtn').onclick = () => {
-    if ($('#pinInput').value === PIN_AULA) {
+    if ($('#pinInput').value.trim() === PIN_AULA) {
       localStorage.setItem('pl_auth', PIN_AULA);
       $('#pinScreen').hidden = true;
-    } else { $('#pinErr').hidden = false; }
+    } else {
+      $('#pinErr').hidden = false;
+    }
   };
   $('#pinInput').onkeydown = e => { if (e.key === 'Enter') $('#pinBtn').click(); };
+}
+
+function toFS(v) {
+  if (v === null || v === undefined) return { nullValue: null };
+  if (typeof v === 'boolean') return { booleanValue: v };
+  if (typeof v === 'number') return Number.isInteger(v) ? { integerValue: String(v) } : { doubleValue: v };
+  if (typeof v === 'string') return { stringValue: v };
+  if (Array.isArray(v)) return { arrayValue: { values: v.map(toFS) } };
+  if (typeof v === 'object') {
+    const fields = {};
+    for (const k of Object.keys(v)) fields[k] = toFS(v[k]);
+    return { mapValue: { fields } };
+  }
+  return { stringValue: String(v) };
+}
+function fromFS(f) {
+  if (!f) return null;
+  if ('stringValue' in f) return f.stringValue;
+  if ('integerValue' in f) return Number(f.integerValue);
+  if ('doubleValue' in f) return Number(f.doubleValue);
+  if ('booleanValue' in f) return f.booleanValue;
+  if ('nullValue' in f) return null;
+  if ('arrayValue' in f) return (f.arrayValue.values || []).map(fromFS);
+  if ('mapValue' in f) {
+    const obj = {};
+    const fields = f.mapValue.fields || {};
+    for (const k of Object.keys(fields)) obj[k] = fromFS(fields[k]);
+    return obj;
+  }
+  return null;
+}
+
+async function fsGetAll(col) {
+  const r = await fetch(BASE_URL + "/" + col + "?pageSize=300&key=" + API_KEY);
+  if (!r.ok) throw new Error("HTTP " + r.status);
+  const data = await r.json();
+  const out = {};
+  (data.documents || []).forEach(doc => {
+    const id = doc.name.split('/').pop();
+    out[id] = fromFS({ mapValue: { fields: doc.fields || {} } });
+  });
+  return out;
+}
+
+async function fsSet(col, id, obj) {
+  const r = await fetch(BASE_URL + "/" + col + "/" + encodeURIComponent(id) + "?key=" + API_KEY, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ fields: toFS(obj).mapValue.fields })
+  });
+  if (!r.ok) throw new Error("HTTP " + r.status);
 }
 
 function parseGroup(raw) {
@@ -170,8 +213,10 @@ function parseGroup(raw) {
     avisos: raw.avisos || { abs: 0.2, tar: 3, neg: 3 }, po: raw.po || { pos: 0.5, neg: -1, mat: -0.5 }
   };
 }
+let G = {}, code = null, si = 0, mode = 'asis', marks = {}, undoStack = [], filterQ = '';
+try { G = JSON.parse(localStorage.getItem('pl_g_cache') || '{}'); marks = JSON.parse(localStorage.getItem('pl_m_cache') || '{}'); } catch(e){}
+const saveCache = () => { try { localStorage.setItem('pl_g_cache', JSON.stringify(G)); localStorage.setItem('pl_m_cache', JSON.stringify(marks)); } catch(e){} };
 
-let G = {}, code = null, si = 0, mode = 'asis', marks = {}, unsub = null, undoStack = [], filterQ = '';
 const todayIdx = () => { const S = G[code].sesiones, t = hoy(), i = S.findIndex(s => s.fecha >= t); return i < 0 ? S.length - 1 : i; };
 const key = () => code + '_' + G[code].sesiones[si].fecha;
 const cur = () => marks[key()] || { asis:{}, tar:{}, act:{} };
@@ -179,12 +224,12 @@ const pushUndo = k => { undoStack.push({ k, prev: marks[k] ? JSON.parse(JSON.str
 const dnum = s => { const p = s.split('-').map(Number); return Date.UTC(p[0], p[1] - 1, p[2]) / 864e5; };
 
 async function saveMarkDoc(k) {
+  saveCache();
   st('Sincronizando...', 'busy');
   try {
-    if (marks[k]) await db.collection('marcas').doc(k).set(marks[k]);
-    else await db.collection('marcas').doc(k).delete();
-    st('Sincronizado', '');
-  } catch (e) { st('Guardado sin conexión', 'busy'); }
+    await fsSet('marcas', k, marks[k] || { grupo: code, fecha: G[code].sesiones[si].fecha, sesion: G[code].sesiones[si].n, asis:{}, tar:{}, act:{} });
+    st('Sincronizado en la nube', '');
+  } catch (e) { st('Guardado local (sin red)', 'busy'); }
 }
 
 $('#undo').onclick = () => {
@@ -254,15 +299,7 @@ function renderList() {
 }
 
 const render = () => { renderTop(); renderList(); };
-function choose(c) {
-  code = c; filterQ = ''; $('#q').value = ''; localStorage.setItem('pl_cur_fb', c); si = todayIdx(); render();
-  if (unsub) unsub();
-  unsub = db.collection('marcas').where('grupo', '==', code).onSnapshot(q => {
-    q.docs.forEach(d => { marks[d.id] = d.data(); });
-    renderList();
-    if (!q.metadata.fromCache) st('Sincronizado', '');
-  });
-}
+function choose(c) { code = c; filterQ = ''; $('#q').value = ''; localStorage.setItem('pl_cur_fb', c); si = todayIdx(); render(); }
 
 $('#q').oninput = e => { filterQ = e.target.value; renderList(); };
 $('#grp').onclick = e => { const b = e.target.closest('button'); if (b) choose(b.dataset.g); };
@@ -341,9 +378,8 @@ $('#dl').onclick = async () => {
   if (!savedDirect) {
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csvContent], { type:'text/csv;charset=utf-8;' })); a.download = defaultName; a.click();
   }
-  const batch = db.batch();
-  docs.forEach(p => { if (!p[1].volcado) { p[1].volcado = true; batch.set(db.collection('marcas').doc(p[0]), p[1]); } });
-  await batch.commit(); renderList(); st('Marcas guardadas para Excel', '');
+  for (const p of docs) { if (!p[1].volcado) { p[1].volcado = true; await fsSet('marcas', p[0], p[1]); } }
+  saveCache(); renderList(); st('Marcas guardadas para Excel', '');
 };
 
 function modal(t, p, body, acts) {
@@ -359,9 +395,9 @@ async function loadJsonText(txt) {
     const raw = JSON.parse(clean);
     const g = parseGroup(raw);
     if (!g.codigo || !g.alumnos.length || !g.sesiones.length) { alert('JSON incompleto.'); return false; }
-    st('Subiendo grupo a la nube...', 'busy');
-    await db.collection('grupos').doc(g.codigo).set(raw);
-    G[g.codigo] = g; choose(g.codigo); st('Grupo ' + g.nombre + ' sincronizado', ''); return true;
+    st('Subiendo grupo a Firebase...', 'busy');
+    await fsSet('grupos', g.codigo, raw);
+    G[g.codigo] = g; saveCache(); choose(g.codigo); st('Grupo ' + g.nombre + ' sincronizado', ''); return true;
   } catch(e) { alert('Error: ' + e.message); return false; }
 }
 
@@ -376,18 +412,36 @@ $('#file').onchange = async () => {
 };
 $('#btnPaste').onclick = () => modal('Pegar texto .json', 'Pega aquí el contenido del archivo .json:', '<textarea id="jp"></textarea>', [{ t:'Cancelar' }, { t:'Cargar', cls:'pri', fn:() => loadJsonText($('#jp').value) }]);
 
-db.collection('grupos').get().then(q => {
-  q.docs.forEach(d => { G[d.id] = parseGroup(d.data()); });
+(async () => {
   if (Object.keys(G).length) {
     const saved = localStorage.getItem('pl_cur_fb');
     choose(G[saved] ? saved : Object.keys(G)[0]);
-  } else {
-    $('#slab').innerHTML = '<b>Sin grupos en Firebase</b><span>Sube tus .json abajo</span>';
-    $('#ley').textContent = 'Conecta tus grupos subiendo los archivos .json desde el ordenador una sola vez.';
-    st('Conectado (sin grupos)', '');
   }
-}).catch(e => { st('Error de conexión con Firebase', 'err'); });
+  try {
+    const remoteG = await fsGetAll('grupos');
+    for (const k of Object.keys(remoteG)) G[k] = parseGroup(remoteG[k]);
+    const remoteM = await fsGetAll('marcas');
+    for (const k of Object.keys(remoteM)) marks[k] = remoteM[k];
+    saveCache();
+    if (Object.keys(G).length) {
+      const saved = localStorage.getItem('pl_cur_fb');
+      choose(G[saved] ? saved : Object.keys(G)[0]);
+      st('Sincronizado en la nube', '');
+    } else {
+      $('#slab').innerHTML = '<b>Sin grupos en Firebase</b><span>Sube tus .json abajo</span>';
+      $('#ley').textContent = 'Conecta tus grupos subiendo los archivos .json desde el ordenador una sola vez.';
+      st('Conectado (sin grupos)', '');
+    }
+  } catch(e) {
+    if (!Object.keys(G).length) {
+      $('#slab').innerHTML = '<b>Sin grupos</b><span>Sube tus .json abajo</span>';
+      $('#ley').textContent = 'Sube tus archivos .json desde el ordenador.';
+    }
+    st('Error de red: ' + e.message, 'err');
+  }
+})();
 </script>
 </body>
 </html>
+
 
