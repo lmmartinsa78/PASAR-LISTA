@@ -75,6 +75,7 @@ li.abs .nm{color:var(--red)}
 .dia label{display:block;font-weight:700;font-size:14px;margin:10px 0 4px}
 .dia label:first-child{margin-top:0}
 .dia textarea{width:100%;min-height:70px;padding:10px;border:1.5px solid var(--line);border-radius:10px;background:var(--bg);font:inherit;font-size:15px;resize:vertical}
+.dia select{width:100%;height:46px;padding:0 10px;border:1.5px solid var(--line);border-radius:10px;background:var(--bg);font:inherit;font-size:15px}
 .dia .xl{font-size:12px;color:var(--mute);font-weight:400}
 .ley{margin:10px 0 0;padding:8px 12px;background:var(--soft);border-radius:10px;font-size:13.5px}
 .tbl{width:100%;border-collapse:collapse;font-size:13px}
@@ -125,7 +126,7 @@ li.abs .nm{color:var(--red)}
   <div class="dia" id="dia" hidden>
     <label for="d_con">Contenidos trabajados</label><textarea id="d_con" data-c="con"></textarea>
     <label for="d_tar">Tarea mandada</label><textarea id="d_tar" data-c="tar"></textarea>
-    <label for="d_pru">Prueba / actividad evaluable</label><textarea id="d_pru" data-c="pru"></textarea>
+    <label for="d_pru">Prueba / actividad evaluable</label><select id="d_pru" data-c="pru"><option value="">— Ninguna —</option><option>Examen</option><option>Situación de aprendizaje</option><option>Recuperación</option><option>Otra</option></select>
     <label for="d_obs">Observaciones</label><textarea id="d_obs" data-c="obs"></textarea>
   </div>
   <div class="more">
@@ -323,8 +324,12 @@ const DC = ['con','tar','pru','obs'];
 function renderDiario() {
   const s = G[code].sesiones[si], d = cur().diario, dx = s.dx || {};
   DC.forEach(c => {
-    const ta = $('#d_' + c);
-    if (document.activeElement !== ta) ta.value = d ? (d[c] || '') : (dx[c] || '');
+    const ta = $('#d_' + c), v = d ? (d[c] || '') : (dx[c] || '');
+    if (ta.tagName === 'SELECT') {
+      ta.querySelectorAll('option[data-extra]').forEach(o => o.remove());
+      if (v && ![...ta.options].some(o => o.value === v)) { const o = document.createElement('option'); o.textContent = v; o.dataset.extra = '1'; ta.appendChild(o); }
+      ta.value = v;
+    } else if (document.activeElement !== ta) ta.value = v;
   });
   $('#ley').innerHTML = 'Diario de la <b>sesión ' + esc(s.n) + '</b> (' + esc(fdate(s.fecha)) + '). Se guarda solo al escribir y pasa a la pestaña <b>Diario</b> del Excel con «Importar marcas».';
   $('#cnt').textContent = '';
@@ -337,6 +342,7 @@ function saveDiario() {
   m.diario = {}; DC.forEach(c => { m.diario[c] = $('#d_' + c).value.trim(); });
   marks[k] = m; saveMarkDoc(k);
 }
+$('#d_pru').onchange = () => { clearTimeout(diaT); diaT = null; diaP = { k: key(), s: G[code].sesiones[si], g: code }; saveDiario(); };
 document.querySelectorAll('#dia textarea').forEach(ta => {
   ta.oninput = () => { clearTimeout(diaT); if (!diaP) diaP = { k: key(), s: G[code].sesiones[si], g: code }; st('Escribiendo...', 'busy'); diaT = setTimeout(saveDiario, 900); };
   ta.onblur = () => { if (diaT) { clearTimeout(diaT); diaT = null; saveDiario(); } };
@@ -395,7 +401,7 @@ $('#tabs').onclick = e => { const b = e.target.closest('button'); if (b) { mode 
 
 document.addEventListener('keydown', e => {
   if (!$('#mod').hidden || !$('#pinScreen').hidden) return;
-  if (['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName) || mode === 'diario') return;
+  if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName) || mode === 'diario') return;
   const rows = [...document.querySelectorAll('#list li[data-idx]')];
   if (!rows.length) return;
   if (e.key === 'ArrowDown') {
