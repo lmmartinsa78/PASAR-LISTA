@@ -20,7 +20,7 @@ button{cursor:pointer}
 .pin-screen{position:fixed;inset:0;z-index:50;background:var(--bg);display:grid;place-items:center;padding:20px}
 .pin-screen[hidden]{display:none}
 .pin-box{background:var(--paper);border:1px solid var(--line);border-radius:16px;padding:24px;width:min(360px,100%);text-align:center;box-shadow:0 10px 30px #0002}
-.pin-box input{width:100%;height:48px;text-align:center;font-size:22px;letter-spacing:6px;border:1.5px solid var(--line);border-radius:10px;background:var(--bg);margin:12px 0}
+.pin-box input{width:100%;height:46px;font-size:16px;padding:0 12px;border:1.5px solid var(--line);border-radius:10px;background:var(--bg);margin:6px 0}
 .pin-box button{width:100%;height:46px;background:var(--blue);color:#fff;border:0;border-radius:10px;font-weight:700}
 .top{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);padding:10px 14px 8px}
 .top-bar{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
@@ -84,10 +84,11 @@ li.abs .nm{color:var(--red)}
 <div class="pin-screen" id="pinScreen">
   <div class="pin-box">
     <h2 style="margin:0 0 6px">Cuaderno de Aula</h2>
-    <p style="margin:0;color:var(--mute);font-size:14px">Introduce tu PIN de profesor</p>
-    <input type="password" id="pinInput" inputmode="numeric" maxlength="8" placeholder="••••">
-    <button id="pinBtn">Entrar</button>
-    <p id="pinErr" style="color:var(--red);font-size:13px;margin:8px 0 0" hidden>PIN incorrecto</p>
+    <p style="margin:0 0 8px;color:var(--mute);font-size:14px">Entra con tu cuenta del cuaderno</p>
+    <input type="email" id="loginEmail" autocomplete="username" placeholder="Correo">
+    <input type="password" id="loginPass" autocomplete="current-password" placeholder="Contraseña">
+    <button id="pinBtn" style="margin-top:6px">Entrar</button>
+    <p id="pinErr" style="color:var(--red);font-size:13px;margin:8px 0 0" hidden>Correo o contraseña incorrectos</p>
   </div>
 </div>
 <header class="top">
@@ -131,10 +132,10 @@ li.abs .nm{color:var(--red)}
 </main>
 <footer class="foot">
   <span><span class="dot" id="dot"></span><span id="st">Conectando...</span></span>
+  <button id="logoutBtn" style="border:1.5px solid var(--line);background:var(--bg);border-radius:10px;min-height:36px;padding:0 10px;font-weight:700;font-size:13px;margin-left:auto;margin-right:6px">Salir</button>
   <button id="backupBtn" style="border:1.5px solid var(--line);background:var(--bg);border-radius:10px;min-height:36px;padding:0 10px;font-weight:700;font-size:13px">💾 Copia</button>
 </footer>
 <script>
-const PIN_AULA = "1111";
 const PROJECT_ID = "cuaderno-de-notas-y-faltas";
 const API_KEY = "AIzaSyAXtA1UU-0v8rnxpgyf_DkZh2fyj3bVLMM";
 const HOST_FS = "firestore.googleapis.com";
@@ -150,15 +151,43 @@ const hoy = () => { const d = new Date(); return d.getFullYear() + '-' + pad(d.g
 const fdate = s => { const p = s.split('-').map(Number); const x = new Date(p[0], p[1] - 1, p[2]); return DIAS[x.getDay()] + ' ' + p[2] + ' ' + MES[p[1] - 1]; };
 const st = (t, k) => { $('#st').textContent = t; $('#dot').className = 'dot' + (k ? ' ' + k : ''); };
 
-if (!PIN_AULA || localStorage.getItem('pl_auth') === PIN_AULA) {
-  $('#pinScreen').hidden = true;
-} else {
-  $('#pinBtn').onclick = () => {
-    if ($('#pinInput').value.trim() === PIN_AULA) { localStorage.setItem('pl_auth', PIN_AULA); $('#pinScreen').hidden = true; }
-    else { $('#pinErr').hidden = false; }
-  };
-  $('#pinInput').onkeydown = e => { if (e.key === 'Enter') $('#pinBtn').click(); };
+// ---- Inicio de sesión (Firebase Authentication, correo y contraseña) ----
+localStorage.removeItem('pl_auth');
+let AUTH = null;
+try { AUTH = JSON.parse(localStorage.getItem('pl_auth2') || 'null'); } catch(e) { AUTH = null; }
+const saveAuth = () => { if (AUTH) localStorage.setItem('pl_auth2', JSON.stringify(AUTH)); else localStorage.removeItem('pl_auth2'); };
+async function signIn(email, pass) {
+  const r = await fetch('https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=' + API_KEY, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password: pass, returnSecureToken: true }) });
+  if (!r.ok) throw new Error('login');
+  const d = await r.json();
+  AUTH = { id: d.idToken, rt: d.refreshToken, exp: Date.now() + (Number(d.expiresIn) - 120) * 1000, email: d.email }; saveAuth();
 }
+async function getToken() {
+  if (!AUTH || !AUTH.rt) return null;
+  if (AUTH.id && Date.now() < AUTH.exp) return AUTH.id;
+  const r = await fetch('https://securetoken.googleapis.com/v1/token?key=' + API_KEY, {
+    method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: 'grant_type=refresh_token&refresh_token=' + encodeURIComponent(AUTH.rt) });
+  if (!r.ok) { if (r.status === 400 || r.status === 401 || r.status === 403) { AUTH = null; saveAuth(); } throw new Error('token'); }
+  const d = await r.json();
+  AUTH.id = d.id_token; AUTH.rt = d.refresh_token; AUTH.exp = Date.now() + (Number(d.expires_in) - 120) * 1000; saveAuth();
+  return AUTH.id;
+}
+async function authHeaders(extra) {
+  const t = await getToken();
+  if (!t) { showLogin(); throw new Error('sin sesión'); }
+  return Object.assign({ Authorization: 'Bearer ' + t }, extra || {});
+}
+function showLogin() { $('#pinScreen').hidden = false; setTimeout(() => $('#loginEmail').focus(), 50); }
+$('#pinBtn').onclick = async () => {
+  $('#pinErr').hidden = true; $('#pinBtn').disabled = true;
+  try { await signIn($('#loginEmail').value.trim(), $('#loginPass').value); $('#loginPass').value = ''; $('#pinScreen').hidden = true; startSync(); }
+  catch(e) { $('#pinErr').hidden = false; }
+  $('#pinBtn').disabled = false;
+};
+$('#loginPass').onkeydown = e => { if (e.key === 'Enter') $('#pinBtn').click(); };
+if (AUTH && AUTH.rt) $('#pinScreen').hidden = true; else showLogin();
 
 function toFS(v) {
   if (v === null || v === undefined) return { nullValue: null };
@@ -181,16 +210,22 @@ function fromFS(f) {
   return null;
 }
 async function fsGetAll(col) {
-  const r = await fetch(BASE_URL + "/" + col + "?pageSize=300&key=" + API_KEY);
-  if (!r.ok) throw new Error("HTTP " + r.status);
-  const data = await r.json(); const out = {};
-  (data.documents || []).forEach(doc => { out[doc.name.split('/').pop()] = fromFS({ mapValue: { fields: doc.fields || {} } }); });
+  const out = {}; let tok = '';
+  do {
+    const r = await fetch(BASE_URL + "/" + col + "?pageSize=300&key=" + API_KEY + (tok ? '&pageToken=' + encodeURIComponent(tok) : ''), { headers: await authHeaders() });
+    if (r.status === 401 || r.status === 403) { AUTH = null; saveAuth(); showLogin(); throw new Error("sin permiso"); }
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    const data = await r.json();
+    (data.documents || []).forEach(doc => { out[doc.name.split('/').pop()] = fromFS({ mapValue: { fields: doc.fields || {} } }); });
+    tok = data.nextPageToken || '';
+  } while (tok);
   return out;
 }
 async function fsSet(col, id, obj) {
   const r = await fetch(BASE_URL + "/" + col + "/" + encodeURIComponent(id) + "?key=" + API_KEY, {
-    method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fields: toFS(obj).mapValue.fields })
+    method: 'PATCH', headers: await authHeaders({ 'Content-Type': 'application/json' }), body: JSON.stringify({ fields: toFS(obj).mapValue.fields })
   });
+  if (r.status === 401 || r.status === 403) { AUTH = null; saveAuth(); showLogin(); throw new Error("sin permiso"); }
   if (!r.ok) throw new Error("HTTP " + r.status);
 }
 function parseGroup(raw) {
@@ -444,11 +479,11 @@ $('#file').onchange = async () => {
 };
 $('#btnPaste').onclick = () => modal('Pegar texto .json', 'Pega aquí el contenido del archivo .json:', '<textarea id="jp"></textarea>', [{ t:'Cancelar' }, { t:'Cargar', cls:'pri', fn:() => loadJsonText($('#jp').value) }]);
 
-(async () => {
-  if (Object.keys(G).length) {
-    const saved = localStorage.getItem('pl_cur_fb');
-    choose(G[saved] ? saved : Object.keys(G)[0]);
-  }
+if (Object.keys(G).length) {
+  const saved0 = localStorage.getItem('pl_cur_fb');
+  choose(G[saved0] ? saved0 : Object.keys(G)[0]);
+}
+async function startSync() {
   try {
     const remoteG = await fsGetAll('grupos');
     for (const k of Object.keys(remoteG)) G[k] = parseGroup(remoteG[k]);
@@ -465,9 +500,11 @@ $('#btnPaste').onclick = () => modal('Pegar texto .json', 'Pega aquí el conteni
       st('Conectado (sin grupos)', '');
     }
   } catch(e) {
-    st('Modo sin conexión', 'busy');
+    st($('#pinScreen').hidden ? 'Modo sin conexión' : 'Inicia sesión para sincronizar', 'busy');
   }
-})();
+}
+if (AUTH && AUTH.rt) startSync();
+$('#logoutBtn').onclick = () => { AUTH = null; saveAuth(); G = {}; marks = {}; code = null; try { localStorage.removeItem('pl_g_cache'); localStorage.removeItem('pl_m_cache'); } catch(e){} $('#list').innerHTML = ''; $('#grp').innerHTML = ''; st('Sesión cerrada', 'busy'); showLogin(); };
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>
 </body>
