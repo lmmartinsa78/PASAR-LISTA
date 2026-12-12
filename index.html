@@ -463,8 +463,9 @@ function renderList() {
     act: '<b>+</b> positivo · <b>−</b> negativo · <b>M</b> sin material. (Teclado PC: ↑↓ mover, 1-2-3 marcar, N nota).'
   }[mode];
   const ta = tareaAnterior();
-  $('#tarAviso').hidden = !(mode === 'tar' && ta);
-  if (mode === 'tar' && ta) $('#tarAviso').innerHTML = '<b>Tarea mandada el ' + esc(fdate(ta.fecha)) + ':</b> ' + esc(ta.txt).replace(/\n/g, '<br>');
+  $('#tarAviso').hidden = mode !== 'tar';
+  if (mode === 'tar') $('#tarAviso').innerHTML = ta ? '<b>Tarea mandada el ' + esc(fdate(ta.fecha)) + ':</b> ' + esc(ta.txt).replace(/\n/g, '<br>')
+    : '<b>Tarea mandada:</b> <span style="color:var(--mute)">no hay ninguna apuntada en el Diario de las sesiones anteriores (columna «Tarea mandada»).</span>';
   $('#bulk').hidden = mode !== 'tar'; $('#bulk').textContent = 'Todos ✓ (salvo ausentes)';
 }
 
