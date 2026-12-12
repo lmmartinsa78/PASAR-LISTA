@@ -69,6 +69,17 @@ li.abs .nm{color:var(--red)}
 .box .acts{display:flex;gap:8px;justify-content:flex-end;margin-top:12px}
 .box .acts button{min-height:40px;padding:0 14px;border-radius:10px;border:1.5px solid var(--line);background:var(--bg);font-weight:700}
 .box .acts .pri{background:var(--blue);border-color:var(--blue);color:#fff}
+.ficha{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:10px}
+.ficha div{background:var(--soft);border-radius:10px;padding:8px;font-size:12px;color:var(--mute)}
+.ficha div b{display:block;font-size:16px;color:var(--ink,#111)}
+.ficha .rojo{background:rgba(200,30,30,.14)}.ficha .rojo b{color:var(--red)}
+.ficha .ambar{background:rgba(161,92,0,.16)}
+.aviso-f{border-radius:10px;padding:8px 10px;margin-bottom:10px;font-size:13px;font-weight:700;background:rgba(200,30,30,.14);color:var(--red)}
+.aviso-f.ambar{background:rgba(161,92,0,.16);color:var(--amb)}
+.tar-aviso{background:var(--paper);border:1px solid var(--line);border-left:4px solid var(--blue);border-radius:10px;padding:8px 12px;margin:8px 0;font-size:14px}
+.tar-aviso b{color:var(--blue)}
+.hist-box.larga{max-height:180px;overflow:auto}
+.pend{background:rgba(161,92,0,.16);color:var(--amb);border:0;border-radius:8px;padding:2px 8px;font-weight:700;font-size:12px;margin-left:6px;cursor:pointer}
 .hist-box{background:var(--soft);border-radius:10px;padding:10px;margin-bottom:10px;font-size:13px}
 .hist-box b{display:block;margin-bottom:4px;color:var(--blue)}
 .dia{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-top:10px}
@@ -120,6 +131,7 @@ li.abs .nm{color:var(--red)}
 </header>
 <main>
   <p class="ley" id="ley"></p>
+  <div class="tar-aviso" id="tarAviso" hidden></div>
   <div class="search-wrap"><input type="search" id="q" placeholder="Buscar alumno..."></div>
   <div class="bulk"><span id="cnt"></span><button id="bulk" hidden></button></div>
   <ol id="list"></ol>
@@ -144,7 +156,7 @@ li.abs .nm{color:var(--red)}
   </div>
 </main>
 <footer class="foot">
-  <span><span class="dot" id="dot"></span><span id="st">Conectando...</span></span>
+  <span><span class="dot" id="dot"></span><span id="st">Conectando...</span><button class="pend" id="pend" hidden></button></span>
   <button id="logoutBtn" style="border:1.5px solid var(--line);background:var(--bg);border-radius:10px;min-height:36px;padding:0 10px;font-weight:700;font-size:13px;margin-left:auto;margin-right:6px">Salir</button>
   <button id="backupBtn" style="border:1.5px solid var(--line);background:var(--bg);border-radius:10px;min-height:36px;padding:0 10px;font-weight:700;font-size:13px">💾 Copia</button>
 </footer>
@@ -259,14 +271,42 @@ const cur = () => marks[key()] || { asis:{}, tar:{}, act:{} };
 const pushUndo = k => { undoStack.push({ k, prev: marks[k] ? JSON.parse(JSON.stringify(marks[k])) : null }); $('#undo').disabled = false; };
 const dnum = s => { const p = s.split('-').map(Number); return Date.UTC(p[0], p[1] - 1, p[2]) / 864e5; };
 
-async function saveMarkDoc(k) {
-  saveCache(); st('Sincronizando...', 'busy');
-  try {
-    await fsSet('marcas', k, marks[k] || { grupo: code, fecha: G[code].sesiones[si].fecha, sesion: G[code].sesiones[si].n, asis:{}, tar:{}, act:{} });
-    st('Sincronizado en la nube', '');
-  } catch (e) { st('Guardado local (sin red)', 'busy'); }
+// Cola de cambios pendientes de enviar (se conserva aunque se cierre la app)
+let PEND = {};
+try { PEND = JSON.parse(localStorage.getItem('pl_pend') || '{}'); } catch(e) { PEND = {}; }
+const savePend = () => { try { localStorage.setItem('pl_pend', JSON.stringify(PEND)); } catch(e){} showPend(); };
+function showPend() {
+  const n = Object.keys(PEND).length, b = $('#pend');
+  b.hidden = !n; b.textContent = n + (n === 1 ? ' cambio pendiente' : ' cambios pendientes') + ' · reintentar';
 }
+let sending = false;
+async function flushPend() {
+  if (sending || !Object.keys(PEND).length || !AUTH) return;
+  sending = true; st('Enviando cambios pendientes...', 'busy');
+  let fallo = false, vueltas = 0;
+  while (!fallo && Object.keys(PEND).length && vueltas++ < 5) {
+    for (const k of Object.keys(PEND)) {
+      if (!marks[k]) { delete PEND[k]; continue; }
+      const ts = PEND[k];
+      try { await fsSet('marcas', k, marks[k]); if (PEND[k] === ts) delete PEND[k]; }
+      catch (e) { fallo = true; break; }
+    }
+  }
+  savePend(); sending = false;
+  if (fallo) st('Sin conexión: los cambios se guardan en este dispositivo', 'busy');
+  else st('Sincronizado en la nube', '');
+}
+async function saveMarkDoc(k) {
+  if (!marks[k]) { const s = G[code].sesiones[si]; marks[k] = { grupo: code, fecha: s.fecha, sesion: s.n, asis:{}, tar:{}, act:{} }; }
+  saveCache(); PEND[k] = Date.now() + Math.random(); savePend();
+  await flushPend();
+}
+showPend();
+window.addEventListener('online', flushPend);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) flushPend(); });
+setInterval(flushPend, 30000);
 
+$('#pend').onclick = () => flushPend();
 $('#undo').onclick = () => {
   if (!undoStack.length) return;
   const u = undoStack.pop();
@@ -306,6 +346,42 @@ function stats(n) {
   return { f, pf: f / ses, x, ng, af: f / ses >= av.abs, ax: x >= av.tar, an: ng >= av.neg };
 }
 
+function tareaAnterior() {
+  const S = G[code].sesiones;
+  for (let i = si - 1; i >= 0; i--) {
+    const m = marks[code + '_' + S[i].fecha], d = m && m.diario, dx = S[i].dx || {};
+    const txt = (d && d.tar) || (!d && dx.tar) || '';
+    if (txt.trim()) return { fecha: S[i].fecha, txt: txt.trim() };
+  }
+  return null;
+}
+function fichaAlumno(n) {
+  const g = G[code], s = g.sesiones[si], t = s.trim, av = g.avisos || { abs: 0.2, tar: 3, neg: 3 };
+  const fs = new Set(g.sesiones.filter(q => q.trim === t && q.fecha <= s.fecha).map(q => q.fecha));
+  const c = { F:0, FJ:0, R:0, ok:0, half:0, no:0, pos:0, neg:0, M:0, obs:0 }, ev = [];
+  Object.values(marks).filter(m => m.grupo === code && fs.has(m.fecha)).sort((a,b) => b.fecha.localeCompare(a.fecha)).forEach(m => {
+    const a = (m.asis||{})[n], ta = (m.tar||{})[n], ac = (m.act||{})[n] || '', ob = (m.obs||{})[n], e = [];
+    if (a) { c[a] = (c[a]||0) + 1; e.push({F:'Falta',FJ:'Falta justificada',R:'Retraso'}[a] || a); }
+    if (ta === '✓') c.ok++; else if (ta === '½') { c.half++; e.push('Tarea a medias'); } else if (ta === '✗') { c.no++; e.push('Tarea no hecha'); }
+    if (ac === 'M') { c.M++; e.push('Sin material'); }
+    else if (ac[0] === '+') { c.pos += ac.length; e.push('Actitud ' + ac); }
+    else if (ac[0] === '−' || ac[0] === '-') { c.neg += ac.length; e.push('Actitud ' + ac); }
+    if (ob) { c.obs++; e.push('«' + ob + '»'); }
+    if (e.length) ev.push(fdate(m.fecha) + ' → ' + e.join(' · '));
+  });
+  const ses = fs.size || 1, pf = c.F / ses, lim = av.abs;
+  const cls = pf >= lim ? 'rojo' : (pf >= lim * 0.75 ? 'ambar' : '');
+  let aviso = '';
+  if (cls === 'rojo') aviso = '<div class="aviso-f">Ha superado el límite de faltas del trimestre (' + Math.round(pf*100) + '% de ' + Math.round(lim*100) + '%).</div>';
+  else if (cls === 'ambar') aviso = '<div class="aviso-f ambar">Se acerca al límite de faltas del trimestre (' + Math.round(pf*100) + '% de ' + Math.round(lim*100) + '%).</div>';
+  const box = (v, l, k) => '<div' + (k ? ' class="' + k + '"' : '') + '><b>' + v + '</b>' + l + '</div>';
+  const ficha = '<div class="ficha">' +
+    box(c.F + (c.FJ ? ' + ' + c.FJ + ' J' : ''), 'faltas (' + Math.round(pf*100) + '%)', cls) + box(c.R, 'retrasos') + box(c.obs, 'notas') +
+    box(c.ok + ' / ' + c.half + ' / ' + c.no, 'tareas ✓ / ½ / ✗') +
+    box(c.pos + ' / ' + c.neg, 'actitud + / −') + box(c.M, 'sin material') + '</div>';
+  const hist = '<div class="hist-box larga"><b>Incidencias del ' + t + '.º trimestre (hasta esta sesión):</b>' + (ev.length ? ev.map(esc).join('<br>') : 'Ninguna.') + '</div>';
+  return aviso + ficha + hist;
+}
 function getAlumnoHistory(n) {
   const hist = [];
   Object.values(marks).filter(m => m.grupo === code).sort((a,b) => b.fecha.localeCompare(a.fecha)).forEach(m => {
@@ -386,6 +462,9 @@ function renderList() {
     tar: '<b>✓</b> hecha · <b>½</b> a medias · <b>✗</b> no hecha. (Teclado PC: ↑↓ mover, 1-2-3 marcar, N nota).',
     act: '<b>+</b> positivo · <b>−</b> negativo · <b>M</b> sin material. (Teclado PC: ↑↓ mover, 1-2-3 marcar, N nota).'
   }[mode];
+  const ta = tareaAnterior();
+  $('#tarAviso').hidden = !(mode === 'tar' && ta);
+  if (mode === 'tar' && ta) $('#tarAviso').innerHTML = '<b>Tarea mandada el ' + esc(fdate(ta.fecha)) + ':</b> ' + esc(ta.txt).replace(/\n/g, '<br>');
   $('#bulk').hidden = mode !== 'tar'; $('#bulk').textContent = 'Todos ✓ (salvo ausentes)';
 }
 
@@ -435,9 +514,7 @@ $('#list').onclick = e => {
   const nm = e.target.closest('.nm');
   if (nm) {
     const n = nm.dataset.a, s = G[code].sesiones[si], old = (cur().obs || {})[n] || '';
-    const hist = getAlumnoHistory(n);
-    const histHTML = hist.length ? '<div class="hist-box"><b>Últimas incidencias:</b>' + hist.map(h => esc(h)).join('<br>') + '</div>' : '';
-    modal(n, 'Nota del ' + fdate(s.fecha), histHTML + '<textarea id="nta" placeholder="Escribe aquí una observación...">' + esc(old) + '</textarea>', [
+    modal(n, 'Ficha del trimestre y nota del ' + fdate(s.fecha), fichaAlumno(n) + '<b style="font-size:13px">Nota de hoy:</b><textarea id="nta" placeholder="Escribe aquí una observación...">' + esc(old) + '</textarea>', [
       { t:'Cancelar' },
       { t:'Guardar', cls:'pri', fn:() => {
         const k = key(); pushUndo(k);
@@ -532,12 +609,13 @@ async function startSync() {
     const remoteG = await fsGetAll('grupos');
     for (const k of Object.keys(remoteG)) G[k] = parseGroup(remoteG[k]);
     const remoteM = await fsGetAll('marcas');
-    for (const k of Object.keys(remoteM)) marks[k] = remoteM[k];
+    for (const k of Object.keys(remoteM)) if (!PEND[k]) marks[k] = remoteM[k];
     saveCache();
     if (Object.keys(G).length) {
       const saved = localStorage.getItem('pl_cur_fb');
       choose(G[saved] ? saved : Object.keys(G)[0]);
       st('Sincronizado en la nube', '');
+      flushPend();
     } else {
       $('#slab').innerHTML = '<b>Sin grupos en Firebase</b><span>Sube tus .json abajo</span>';
       $('#ley').textContent = 'Conecta tus grupos subiendo los archivos .json desde el ordenador una sola vez.';
@@ -548,7 +626,8 @@ async function startSync() {
   }
 }
 if (AUTH && AUTH.rt) startSync();
-$('#logoutBtn').onclick = () => { flushDiario(); AUTH = null; saveAuth(); G = {}; marks = {}; code = null; try { localStorage.removeItem('pl_g_cache'); localStorage.removeItem('pl_m_cache'); } catch(e){} $('#list').innerHTML = ''; $('#grp').innerHTML = ''; st('Sesión cerrada', 'busy'); showLogin(); };
+$('#logoutBtn').onclick = () => { flushDiario();
+  if (Object.keys(PEND).length) { modal('Hay cambios sin enviar', 'Tienes ' + Object.keys(PEND).length + ' cambio(s) que aún no han llegado a la nube. Si sales ahora se perderán. Conéctate a internet y pulsa «reintentar» antes de salir.', '', [{ t:'Entendido', cls:'pri' }]); return; } AUTH = null; saveAuth(); G = {}; marks = {}; code = null; try { localStorage.removeItem('pl_g_cache'); localStorage.removeItem('pl_m_cache'); } catch(e){} $('#list').innerHTML = ''; $('#grp').innerHTML = ''; st('Sesión cerrada', 'busy'); showLogin(); };
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>
 </body>
